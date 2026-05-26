@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Settings — Freelancer Hub</title>
+  <link rel="stylesheet" href="styles.css"/>
+  <style>
+    .settings-layout { display: grid; grid-template-columns: 220px 1fr; gap: 20px; }
+    .settings-nav { display: flex; flex-direction: column; gap: 4px; }
+    .settings-nav-item { padding: 10px 14px; border-radius: 9px; font-size: 13px; font-weight: 500; cursor: pointer; color: var(--text2); display: flex; align-items: center; gap: 10px; transition: .15s; border: none; background: none; width: 100%; text-align: left; }
+    .settings-nav-item:hover { background: var(--surface); color: var(--text); }
+    .settings-nav-item.active { background: rgba(79,124,255,.15); color: var(--accent); }
+    .settings-panel { display: none; }
+    .settings-panel.active { display: block; }
+    .settings-section { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 24px; margin-bottom: 16px; }
+    .settings-section h3 { font-family: 'Syne',sans-serif; font-size: 16px; font-weight: 700; margin-bottom: 4px; }
+    .settings-section p { font-size: 13px; color: var(--muted); margin-bottom: 20px; }
+    .settings-row { display: flex; align-items: center; justify-content: space-between; padding: 14px 0; border-bottom: 1px solid var(--border); }
+    .settings-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .settings-row-label { font-size: 13px; font-weight: 500; }
+    .settings-row-desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .toggle { position: relative; width: 42px; height: 24px; flex-shrink: 0; }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .toggle-slider { position: absolute; inset: 0; background: var(--surface3); border-radius: 24px; cursor: pointer; transition: .3s; }
+    .toggle-slider::before { content:''; position:absolute; height:18px; width:18px; left:3px; top:3px; background:#fff; border-radius:50%; transition:.3s; }
+    .toggle input:checked + .toggle-slider { background: var(--accent); }
+    .toggle input:checked + .toggle-slider::before { transform: translateX(18px); }
+    .profile-avatar-big { width: 72px; height: 72px; border-radius: 18px; background: linear-gradient(135deg,var(--accent),var(--accent2)); display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 800; margin-bottom: 16px; }
+    .danger-zone { border-color: rgba(255,79,106,.3); }
+    .danger-zone h3 { color: var(--red); }
+    @media(max-width:700px){.settings-layout{grid-template-columns:1fr;}}
+  </style>
+</head>
+<body>
+<div class="app">
+  <div id="sidebar-container"></div>
+  <div class="main">
+    <div id="topbar-container"></div>
+    <div class="page">
+
+      <div class="page-header">
+        <div class="page-header-text">
+          <h1>Settings</h1>
+          <p>Manage your account and preferences</p>
+        </div>
+      </div>
+
+      <div class="settings-layout">
+        <!-- Left Nav -->
+        <div>
+          <div class="settings-nav">
+            <button class="settings-nav-item active" onclick="showPanel('profile')">👤 Profile</button>
+            <button class="settings-nav-item" onclick="showPanel('security')">🔒 Security</button>
+            <button class="settings-nav-item" onclick="showPanel('preferences')">🎨 Preferences</button>
+            <button class="settings-nav-item" onclick="showPanel('data')">🗄️ Data</button>
+          </div>
+        </div>
+
+        <!-- Right Content -->
+        <div>
+          <!-- Profile -->
+          <div class="settings-panel active" id="panel-profile">
+            <div class="settings-section">
+              <h3>Profile Information</h3>
+              <p>Update your personal details and contact information</p>
+              <div class="profile-avatar-big" id="profileAvatar">A</div>
+              <div class="form-grid">
+                <div class="form-row"><label>Full Name</label><input id="sName" value="Admin"/></div>
+                <div class="form-row"><label>Display Title</label><input id="sTitle" value="Freelancer & Developer"/></div>
+              </div>
+              <div class="form-grid">
+                <div class="form-row"><label>Email</label><input id="sEmail" value="admin@freelancerhub.com"/></div>
+                <div class="form-row"><label>Phone</label><input id="sPhone" placeholder="+91 98765 43210"/></div>
+              </div>
+              <div class="form-row"><label>Bio</label><textarea id="sBio" placeholder="Tell your clients about yourself..."></textarea></div>
+              <button class="btn-primary" onclick="saveProfile()">Save Profile</button>
+            </div>
+          </div>
+
+          <!-- Security -->
+          <div class="settings-panel" id="panel-security">
+            <div class="settings-section">
+              <h3>Change Admin Password</h3>
+              <p>Update your login credentials. Changes apply immediately to config.js</p>
+              <div class="form-row"><label>New Username</label><input id="newUser" placeholder="Enter new username"/></div>
+              <div class="form-row"><label>New Password</label><input id="newPass" type="password" placeholder="Enter new password"/></div>
+              <div class="form-row"><label>Confirm Password</label><input id="confirmPass" type="password" placeholder="Re-enter new password"/></div>
+              <div style="padding:12px 14px;background:rgba(255,197,66,.08);border:1px solid rgba(255,197,66,.2);border-radius:9px;font-size:12px;color:var(--yellow);margin-bottom:16px">
+                ⚠️ After saving, manually update <strong>config.js</strong> with the new credentials shown below.
+              </div>
+              <button class="btn-primary" onclick="changePassword()">Generate New Config</button>
+              <div id="configOutput" style="display:none;margin-top:14px">
+                <div class="form-row"><label>New config.js content (copy & paste into config.js)</label><textarea id="configText" style="font-family:monospace;font-size:12px" rows="4" readonly></textarea></div>
+              </div>
+            </div>
+            <div class="settings-section">
+              <h3>Session</h3>
+              <p>Manage your active session</p>
+              <div class="settings-row">
+                <div>
+                  <div class="settings-row-label">Current Session</div>
+                  <div class="settings-row-desc">You are logged in as Admin</div>
+                </div>
+                <button class="btn-danger btn-sm" onclick="logout()">🚪 Logout</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Preferences -->
+          <div class="settings-panel" id="panel-preferences">
+            <div class="settings-section">
+              <h3>Display Preferences</h3>
+              <p>Customize how the dashboard looks and behaves</p>
+              <div class="settings-row">
+                <div>
+                  <div class="settings-row-label">Dark Mode</div>
+                  <div class="settings-row-desc">Currently always on — dark theme</div>
+                </div>
+                <label class="toggle"><input type="checkbox" checked disabled/><span class="toggle-slider"></span></label>
+              </div>
+              <div class="settings-row">
+                <div>
+                  <div class="settings-row-label">Compact Tables</div>
+                  <div class="settings-row-desc">Reduce row padding in tables</div>
+                </div>
+                <label class="toggle"><input type="checkbox" id="compactToggle" onchange="savePrefs()"/><span class="toggle-slider"></span></label>
+              </div>
+              <div class="settings-row">
+                <div>
+                  <div class="settings-row-label">Show Currency Symbol</div>
+                  <div class="settings-row-desc">Show ₹ before all amounts</div>
+                </div>
+                <label class="toggle"><input type="checkbox" checked id="currencyToggle" onchange="savePrefs()"/><span class="toggle-slider"></span></label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Data -->
+          <div class="settings-panel" id="panel-data">
+            <div class="settings-section">
+              <h3>Export Data</h3>
+              <p>Download all your data as JSON</p>
+              <div style="display:flex;gap:10px;flex-wrap:wrap">
+                <button class="btn-secondary" onclick="exportData('projects')">📁 Export Projects</button>
+                <button class="btn-secondary" onclick="exportData('clients')">👥 Export Clients</button>
+                <button class="btn-secondary" onclick="exportData('payments')">💰 Export Payments</button>
+                <button class="btn-secondary" onclick="exportData('tasks')">✅ Export Tasks</button>
+                <button class="btn-primary" onclick="exportData('all')">⬇️ Export All</button>
+              </div>
+            </div>
+            <div class="settings-section danger-zone">
+              <h3>Danger Zone</h3>
+              <p>These actions are irreversible. Please be careful.</p>
+              <div class="settings-row">
+                <div>
+                  <div class="settings-row-label">Reset All Data</div>
+                  <div class="settings-row-desc">Clears all projects, clients, tasks and payments from local storage</div>
+                </div>
+                <button class="btn-danger btn-sm" onclick="resetData()">🗑️ Reset All</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script src="config.js"></script><script src="data.js"></script><script src="utils.js"></script>
+<script>
+  initPage('Settings', 'Manage your account and preferences');
+
+  function showPanel(id) {
+    document.querySelectorAll('.settings-panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.settings-nav-item').forEach(b => b.classList.remove('active'));
+    document.getElementById('panel-'+id).classList.add('active');
+    event.currentTarget.classList.add('active');
+  }
+
+  function saveProfile() {
+    const name = document.getElementById('sName').value.trim();
+    document.getElementById('profileAvatar').textContent = name ? name[0].toUpperCase() : 'A';
+    showToast('Profile saved!');
+  }
+
+  function changePassword() {
+    const u = document.getElementById('newUser').value.trim();
+    const p = document.getElementById('newPass').value;
+    const c = document.getElementById('confirmPass').value;
+    if (!u || !p) { showToast('Username and password required', 'error'); return; }
+    if (p !== c) { showToast('Passwords do not match', 'error'); return; }
+    const configText = `// ============================================\n//  FREELANCER HUB — ADMIN CREDENTIALS\n// ============================================\n\nconst ADMIN_USER = "${u}";\nconst ADMIN_PASS = "${p}";`;
+    document.getElementById('configText').value = configText;
+    document.getElementById('configOutput').style.display = 'block';
+    showToast('Copy the config below into config.js');
+  }
+
+  function savePrefs() {
+    showToast('Preferences saved!');
+  }
+
+  function exportData(type) {
+    let data = {};
+    if (type === 'all' || type === 'projects') data.projects = DB.getProjects();
+    if (type === 'all' || type === 'clients') data.clients = DB.getClients();
+    if (type === 'all' || type === 'payments') data.payments = DB.getPayments();
+    if (type === 'all' || type === 'tasks') data.tasks = DB.getTasks();
+    const blob = new Blob([JSON.stringify(type === 'all' ? data : data[type], null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `freelancerhub_${type}_${new Date().toISOString().slice(0,10)}.json`;
+    a.click();
+    showToast(`${type} data exported!`);
+  }
+
+  function resetData() {
+    if (!confirm('⚠️ This will delete ALL your data. This cannot be undone!\n\nAre you absolutely sure?')) return;
+    ['fh_projects','fh_clients','fh_tasks','fh_payments','fh_activities'].forEach(k => localStorage.removeItem(k));
+    showToast('All data reset to defaults');
+    setTimeout(() => window.location.reload(), 1500);
+  }
+</script>
+</body>
+</html>

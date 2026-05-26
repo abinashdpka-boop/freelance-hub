@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Reports — Freelancer Hub</title>
+  <link rel="stylesheet" href="styles.css"/>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    .reports-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+    .reports-grid-3 { display: grid; grid-template-columns: repeat(3,1fr); gap: 20px; margin-bottom: 20px; }
+    @media(max-width:900px){.reports-grid{grid-template-columns:1fr;}.reports-grid-3{grid-template-columns:1fr 1fr;}}
+    @media(max-width:600px){.reports-grid-3{grid-template-columns:1fr;}}
+    .chart-wrap { padding: 16px 20px; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <div id="sidebar-container"></div>
+  <div class="main">
+    <div id="topbar-container"></div>
+    <div class="page">
+
+      <div class="page-header">
+        <div class="page-header-text">
+          <h1>Reports & Analytics</h1>
+          <p>Insights into your freelance business</p>
+        </div>
+      </div>
+
+      <!-- Summary Stats -->
+      <div class="stats-grid" id="reportStats" style="margin-bottom:24px"></div>
+
+      <!-- Charts Row 1 -->
+      <div class="reports-grid">
+        <div class="card">
+          <div class="card-header"><h2>Revenue — Last 6 Months</h2></div>
+          <div class="chart-wrap"><canvas id="revenueBar" height="180"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h2>Projects by Status</h2></div>
+          <div class="chart-wrap"><canvas id="statusPie" height="180"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Charts Row 2 -->
+      <div class="reports-grid">
+        <div class="card">
+          <div class="card-header"><h2>Payments Overview</h2></div>
+          <div class="chart-wrap"><canvas id="payBar" height="180"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h2>Top Clients by Revenue</h2></div>
+          <div class="chart-wrap"><canvas id="clientBar" height="180"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Task breakdown -->
+      <div class="reports-grid-3">
+        <div class="card">
+          <div class="card-header"><h2>Task Distribution</h2></div>
+          <div class="chart-wrap"><canvas id="taskDoughnut" height="160"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h2>Priority Breakdown</h2></div>
+          <div class="chart-wrap"><canvas id="priorityBar" height="160"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h2>Project Completion Rate</h2></div>
+          <div class="chart-wrap" style="display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px">
+            <canvas id="completionDoughnut" height="160" width="160" style="max-width:160px"></canvas>
+            <div id="completionLabel" style="text-align:center;font-family:'Syne',sans-serif;font-size:22px;font-weight:800;color:var(--green)"></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script src="config.js"></script><script src="data.js"></script><script src="utils.js"></script>
+<script>
+  initPage('Reports', 'Insights into your freelance business');
+
+  const projects = DB.getProjects();
+  const payments = DB.getPayments();
+  const tasks = DB.getTasks();
+  const clients = DB.getClients();
+
+  const totalRevenue = payments.filter(p => p.status === 'Paid').reduce((a,b) => a+b.amount, 0);
+  const totalPending = payments.filter(p => p.status !== 'Paid').reduce((a,b) => a+b.amount, 0);
+  const completedProjects = projects.filter(p => p.status === 'Completed').length;
+  const totalTasks = tasks.length;
+
+  document.getElementById('reportStats').innerHTML = [
+    { icon:'💰', label:'Total Earned', val: formatINR(totalRevenue), color:'rgba(34,201,132,.15)' },
+    { icon:'⏳', label:'Pending Revenue', val: formatINR(totalPending), color:'rgba(255,197,66,.15)' },
+    { icon:'✅', label:'Projects Completed', val: completedProjects, color:'rgba(79,124,255,.15)' },
+    { icon:'🎯', label:'Tasks Done', val: tasks.filter(t=>t.status==='Completed').length + ' / ' + totalTasks, color:'rgba(124,92,255,.15)' },
+  ].map(s => `
+    <div class="stat-card">
+      <div class="stat-icon" style="background:${s.color}">${s.icon}</div>
+      <div class="stat-val">${s.val}</div>
+      <div class="stat-label">${s.label}</div>
+    </div>`).join('');
+
+  const chartDefaults = {
+    plugins: { legend: { labels: { color: '#7a82a0', font: { size: 11 } } } },
+    scales: {
+      x: { grid: { color: 'rgba(255,255,255,.04)' }, ticks: { color: '#7a82a0', font: { size: 11 } } },
+      y: { grid: { color: 'rgba(255,255,255,.04)' }, ticks: { color: '#7a82a0', font: { size: 11 } } }
+    }
+  };
+
+  // Revenue bar
+  new Chart(document.getElementById('revenueBar').getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels: ['Dec','Jan','Feb','Mar','Apr','May'],
+      datasets: [{
+        label: 'Revenue (₹)',
+        data: [80000, 120000, 95000, 160000, 190000, totalRevenue],
+        backgroundColor: 'rgba(79,124,255,.6)', borderColor: '#4f7cff', borderWidth: 1, borderRadius: 6
+      }]
+    },
+    options: { ...chartDefaults, plugins: { legend: { display: false } }, scales: { ...chartDefaults.scales, y: { ...chartDefaults.scales.y, ticks: { ...chartDefaults.scales.y.ticks, callback: v => '₹'+v/1000+'k' } } } }
+  });
+
+  // Status pie
+  const statusGroups = {};
+  projects.forEach(p => { statusGroups[p.status] = (statusGroups[p.status]||0)+1; });
+  const pieCols = { 'Not Started':'#7a82a0','In Progress':'#4f7cff','Testing':'#ffc542','On Hold':'#ff8c42','Completed':'#22c984' };
+  new Chart(document.getElementById('statusPie').getContext('2d'), {
+    type: 'pie',
+    data: {
+      labels: Object.keys(statusGroups),
+      datasets: [{ data: Object.values(statusGroups), backgroundColor: Object.keys(statusGroups).map(k=>pieCols[k]||'#7c5cff'), borderWidth: 0 }]
+    },
+    options: { plugins: { legend: { position: 'right', labels: { color: '#b0b8d4', font: { size: 11 } } } } }
+  });
+
+  // Payments overview bar
+  const payPaid = payments.filter(p=>p.status==='Paid').reduce((a,b)=>a+b.amount,0);
+  const payPending = payments.filter(p=>p.status==='Pending').reduce((a,b)=>a+b.amount,0);
+  const payOverdue = payments.filter(p=>p.status==='Overdue').reduce((a,b)=>a+b.amount,0);
+  new Chart(document.getElementById('payBar').getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels: ['Paid','Pending','Overdue'],
+      datasets: [{
+        data: [payPaid, payPending, payOverdue],
+        backgroundColor: ['rgba(34,201,132,.6)','rgba(255,197,66,.6)','rgba(255,79,106,.6)'],
+        borderColor: ['#22c984','#ffc542','#ff4f6a'],
+        borderWidth: 1, borderRadius: 6
+      }]
+    },
+    options: { ...chartDefaults, plugins: { legend: { display: false } }, scales: { ...chartDefaults.scales, y: { ...chartDefaults.scales.y, ticks: { ...chartDefaults.scales.y.ticks, callback: v => '₹'+v/1000+'k' } } } }
+  });
+
+  // Top clients bar
+  const clientRevenue = {};
+  payments.filter(p=>p.status==='Paid').forEach(p => { clientRevenue[p.client] = (clientRevenue[p.client]||0) + p.amount; });
+  const sortedClients = Object.entries(clientRevenue).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  new Chart(document.getElementById('clientBar').getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels: sortedClients.map(c=>c[0]),
+      datasets: [{ label: 'Revenue', data: sortedClients.map(c=>c[1]), backgroundColor: 'rgba(124,92,255,.6)', borderColor: '#7c5cff', borderWidth: 1, borderRadius: 6 }]
+    },
+    options: { ...chartDefaults, indexAxis: 'y', plugins: { legend: { display: false } }, scales: { x: { ...chartDefaults.scales.x, ticks: { ...chartDefaults.scales.x.ticks, callback: v => '₹'+v/1000+'k' } }, y: chartDefaults.scales.y } }
+  });
+
+  // Task doughnut
+  const tStatus = {};
+  tasks.forEach(t => { tStatus[t.status] = (tStatus[t.status]||0)+1; });
+  const tCols = { 'To Do':'#7a82a0','In Progress':'#4f7cff','In Review':'#ffc542','Completed':'#22c984' };
+  new Chart(document.getElementById('taskDoughnut').getContext('2d'), {
+    type: 'doughnut',
+    data: { labels: Object.keys(tStatus), datasets: [{ data: Object.values(tStatus), backgroundColor: Object.keys(tStatus).map(k=>tCols[k]||'#7c5cff'), borderWidth: 0 }] },
+    options: { cutout: '65%', plugins: { legend: { position: 'right', labels: { color:'#b0b8d4', font:{size:11} } } } }
+  });
+
+  // Priority bar
+  const prios = { 'High':0,'Medium':0,'Low':0 };
+  projects.forEach(p => { prios[p.priority]++; });
+  new Chart(document.getElementById('priorityBar').getContext('2d'), {
+    type: 'bar',
+    data: { labels: ['High','Medium','Low'], datasets: [{ data: Object.values(prios), backgroundColor: ['rgba(255,79,106,.6)','rgba(255,140,66,.6)','rgba(34,201,132,.6)'], borderColor: ['#ff4f6a','#ff8c42','#22c984'], borderWidth:1, borderRadius:6 }] },
+    options: { ...chartDefaults, plugins: { legend: { display: false } } }
+  });
+
+  // Completion doughnut
+  const completionRate = Math.round(completedProjects / projects.length * 100);
+  document.getElementById('completionLabel').textContent = completionRate + '%';
+  new Chart(document.getElementById('completionDoughnut').getContext('2d'), {
+    type: 'doughnut',
+    data: { datasets: [{ data: [completionRate, 100-completionRate], backgroundColor: ['#22c984','rgba(34,201,132,.1)'], borderWidth: 0 }] },
+    options: { cutout: '72%', plugins: { legend: { display: false }, tooltip: { enabled: false } } }
+  });
+</script>
+</body>
+</html>

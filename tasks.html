@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Tasks — Freelancer Hub</title>
+  <link rel="stylesheet" href="styles.css"/>
+  <style>
+    .view-toggle { display: flex; gap: 6px; }
+    .view-toggle button { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px; color: var(--text2); font-size: 12px; cursor: pointer; transition: .15s; }
+    .view-toggle button.active { background: rgba(79,124,255,.15); border-color: var(--accent); color: var(--accent); }
+    .kanban-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 14px; }
+    .kanban-col { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px; min-height: 200px; }
+    .kanban-col-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+    .kanban-col-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; display: flex; align-items: center; gap: 7px; }
+    .col-dot { width: 8px; height: 8px; border-radius: 50%; }
+    .kanban-col-count { background: var(--surface3); color: var(--muted); font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 20px; }
+    .task-card { background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 8px; transition: border-color .15s; }
+    .task-card:hover { border-color: var(--border2); }
+    .task-card:last-child { margin-bottom: 0; }
+    .task-card-name { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+    .task-card-project { font-size: 11px; color: var(--muted); margin-bottom: 8px; }
+    .task-card-footer { display: flex; align-items: center; justify-content: space-between; }
+    .task-due { font-size: 11px; color: var(--muted); }
+    .add-task-btn { display: flex; align-items: center; gap: 6px; padding: 8px; border-radius: 8px; border: 1px dashed var(--border); color: var(--muted); font-size: 12px; cursor: pointer; background: none; width: 100%; margin-top: 8px; transition: .15s; }
+    .add-task-btn:hover { border-color: var(--accent); color: var(--accent); background: rgba(79,124,255,.05); }
+    @media(max-width:900px){.kanban-grid{grid-template-columns:repeat(2,1fr);}}
+    @media(max-width:600px){.kanban-grid{grid-template-columns:1fr;}}
+  </style>
+</head>
+<body>
+<div class="app">
+  <div id="sidebar-container"></div>
+  <div class="main">
+    <div id="topbar-container"></div>
+    <div class="page">
+
+      <div class="page-header">
+        <div class="page-header-text">
+          <h1>Tasks</h1>
+          <p>Track and manage all project tasks</p>
+        </div>
+        <div class="page-header-actions">
+          <div class="view-toggle">
+            <button class="active" id="btnKanban" onclick="setView('kanban')">🗂 Kanban</button>
+            <button id="btnList" onclick="setView('list')">📋 List</button>
+          </div>
+          <button class="btn-primary" onclick="openAddTaskModal()">+ Add Task</button>
+        </div>
+      </div>
+
+      <div id="kanbanView"></div>
+      <div id="listView" style="display:none">
+        <div class="filter-bar">
+          <input type="text" id="taskSearch" placeholder="🔍  Search tasks..." oninput="renderList()"/>
+          <select id="taskStatusFilter" onchange="renderList()">
+            <option value="">All Statuses</option>
+            <option>To Do</option><option>In Progress</option><option>In Review</option><option>Completed</option>
+          </select>
+        </div>
+        <div class="card">
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>Task</th><th>Project</th><th>Status</th><th>Priority</th><th>Due Date</th><th>Actions</th></tr></thead>
+              <tbody id="taskListTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- Task Modal -->
+<div class="modal-overlay" id="taskModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('taskModal')">✕</button>
+    <h3 id="tModalTitle">Add Task</h3>
+    <input type="hidden" id="tEditId"/>
+    <div class="form-row"><label>Task Name *</label><input id="tTitle" placeholder="e.g. Homepage Design"/></div>
+    <div class="form-grid">
+      <div class="form-row">
+        <label>Project</label>
+        <select id="tProject"></select>
+      </div>
+      <div class="form-row">
+        <label>Status</label>
+        <select id="tStatus">
+          <option>To Do</option><option>In Progress</option><option>In Review</option><option>Completed</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-grid">
+      <div class="form-row">
+        <label>Priority</label>
+        <select id="tPriority"><option>High</option><option>Medium</option><option>Low</option></select>
+      </div>
+      <div class="form-row"><label>Due Date</label><input id="tDue" type="date"/></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-secondary" onclick="closeModal('taskModal')">Cancel</button>
+      <button class="btn-primary" onclick="saveTask()">Save Task</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script src="config.js"></script><script src="data.js"></script><script src="utils.js"></script>
+<script>
+  initPage('Tasks', 'Track and manage all project tasks');
+
+  let currentView = 'kanban';
+
+  const COLS = [
+    { key: 'To Do', color: '#7a82a0' },
+    { key: 'In Progress', color: '#4f7cff' },
+    { key: 'In Review', color: '#ffc542' },
+    { key: 'Completed', color: '#22c984' },
+  ];
+
+  function populateProjectSelect() {
+    const projects = DB.getProjects();
+    document.getElementById('tProject').innerHTML = projects.map(p => `<option>${p.name}</option>`).join('');
+  }
+
+  function setView(v) {
+    currentView = v;
+    document.getElementById('kanbanView').style.display = v === 'kanban' ? '' : 'none';
+    document.getElementById('listView').style.display = v === 'list' ? '' : 'none';
+    document.getElementById('btnKanban').classList.toggle('active', v === 'kanban');
+    document.getElementById('btnList').classList.toggle('active', v === 'list');
+    if (v === 'kanban') renderKanban(); else renderList();
+  }
+
+  function renderKanban() {
+    const tasks = DB.getTasks();
+    document.getElementById('kanbanView').innerHTML = `
+    <div class="kanban-grid">
+      ${COLS.map(col => {
+        const colTasks = tasks.filter(t => t.status === col.key);
+        return `
+        <div class="kanban-col">
+          <div class="kanban-col-header">
+            <div class="kanban-col-title">
+              <div class="col-dot" style="background:${col.color}"></div>
+              ${col.key}
+            </div>
+            <div class="kanban-col-count">${colTasks.length}</div>
+          </div>
+          ${colTasks.map(t => `
+            <div class="task-card">
+              <div class="task-card-name">${t.title}</div>
+              <div class="task-card-project">📁 ${t.project}</div>
+              <div class="task-card-footer">
+                <span class="priority ${priorityClass(t.priority)}">${t.priority}</span>
+                <span class="task-due">${t.due ? formatDate(t.due) : '—'}</span>
+                <div style="display:flex;gap:4px">
+                  <button class="btn-secondary btn-sm" onclick="editTask(${t.id})" style="padding:3px 6px;font-size:11px">✏️</button>
+                  <button class="btn-danger btn-sm" onclick="deleteTask(${t.id})" style="padding:3px 6px;font-size:11px">🗑️</button>
+                </div>
+              </div>
+            </div>`).join('')}
+          <button class="add-task-btn" onclick="openAddTaskModal('${col.key}')">+ Add task</button>
+        </div>`;
+      }).join('')}
+    </div>`;
+  }
+
+  function renderList() {
+    const search = (document.getElementById('taskSearch')?.value || '').toLowerCase();
+    const sf = document.getElementById('taskStatusFilter')?.value || '';
+    const tasks = DB.getTasks().filter(t =>
+      (!search || t.title.toLowerCase().includes(search) || t.project.toLowerCase().includes(search))
+      && (!sf || t.status === sf)
+    );
+    document.getElementById('taskListTbody').innerHTML = tasks.length ? tasks.map(t => `
+      <tr>
+        <td class="name-col">${t.title}</td>
+        <td>${t.project}</td>
+        <td><span class="badge-status ${statusClass(t.status)}">${t.status}</span></td>
+        <td><span class="priority ${priorityClass(t.priority)}">${t.priority}</span></td>
+        <td style="font-size:12px">${formatDate(t.due)}</td>
+        <td>
+          <div style="display:flex;gap:6px">
+            <button class="btn-secondary btn-sm" onclick="editTask(${t.id})">✏️</button>
+            <button class="btn-danger btn-sm" onclick="deleteTask(${t.id})">🗑️</button>
+          </div>
+        </td>
+      </tr>`).join('') : `<tr><td colspan="6"><div class="empty-state"><div class="emoji">✅</div><p>No tasks found</p></div></td></tr>`;
+  }
+
+  function openAddTaskModal(status = 'To Do') {
+    populateProjectSelect();
+    document.getElementById('tEditId').value = '';
+    document.getElementById('tModalTitle').textContent = 'Add Task';
+    document.getElementById('tTitle').value = '';
+    document.getElementById('tStatus').value = status;
+    document.getElementById('tPriority').value = 'Medium';
+    document.getElementById('tDue').value = '';
+    openModal('taskModal');
+  }
+
+  function editTask(id) {
+    const t = DB.getTasks().find(t => t.id === id);
+    if (!t) return;
+    populateProjectSelect();
+    document.getElementById('tEditId').value = t.id;
+    document.getElementById('tModalTitle').textContent = 'Edit Task';
+    document.getElementById('tTitle').value = t.title;
+    document.getElementById('tProject').value = t.project;
+    document.getElementById('tStatus').value = t.status;
+    document.getElementById('tPriority').value = t.priority;
+    document.getElementById('tDue').value = t.due;
+    openModal('taskModal');
+  }
+
+  function saveTask() {
+    const id = document.getElementById('tEditId').value;
+    const title = document.getElementById('tTitle').value.trim();
+    if (!title) { showToast('Task name is required', 'error'); return; }
+    const task = {
+      id: id ? parseInt(id) : genId(),
+      title, project: document.getElementById('tProject').value,
+      status: document.getElementById('tStatus').value,
+      priority: document.getElementById('tPriority').value,
+      due: document.getElementById('tDue').value,
+    };
+    let tasks = DB.getTasks();
+    if (id) { const idx = tasks.findIndex(t => t.id === parseInt(id)); tasks[idx] = task; showToast('Task updated!'); }
+    else { tasks.push(task); DB.addActivity(`Task "${title}" added`, '✅'); showToast('Task added!'); }
+    DB.saveTasks(tasks);
+    closeModal('taskModal');
+    currentView === 'kanban' ? renderKanban() : renderList();
+  }
+
+  function deleteTask(id) {
+    confirmDelete('Delete this task?', () => {
+      DB.saveTasks(DB.getTasks().filter(t => t.id !== id));
+      currentView === 'kanban' ? renderKanban() : renderList();
+      showToast('Task deleted');
+    });
+  }
+
+  renderKanban();
+</script>
+</body>
+</html>

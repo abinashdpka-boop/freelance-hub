@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Projects — Freelancer Hub</title>
+  <link rel="stylesheet" href="styles.css"/>
+</head>
+<body>
+<div class="app">
+  <div id="sidebar-container"></div>
+  <div class="main">
+    <div id="topbar-container"></div>
+    <div class="page">
+
+      <div class="page-header">
+        <div class="page-header-text">
+          <h1>Projects</h1>
+          <p>Manage and track all your client projects</p>
+        </div>
+        <div class="page-header-actions">
+          <button class="btn-primary" onclick="openModal('projectModal')">+ New Project</button>
+        </div>
+      </div>
+
+      <!-- Filter Bar -->
+      <div class="filter-bar">
+        <input type="text" id="searchInput" placeholder="🔍  Search projects..." oninput="renderTable()"/>
+        <select id="statusFilter" onchange="renderTable()">
+          <option value="">All Statuses</option>
+          <option>In Progress</option><option>Testing</option>
+          <option>Completed</option><option>Not Started</option><option>On Hold</option>
+        </select>
+        <select id="priorityFilter" onchange="renderTable()">
+          <option value="">All Priorities</option>
+          <option>High</option><option>Medium</option><option>Low</option>
+        </select>
+      </div>
+
+      <div class="card">
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th><th>Project Name</th><th>Client</th><th>Status</th>
+                <th>Progress</th><th>Due Date</th><th>Budget</th><th>Priority</th><th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="projectsTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- Add/Edit Modal -->
+<div class="modal-overlay" id="projectModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('projectModal')">✕</button>
+    <h3 id="modalTitle">New Project</h3>
+    <input type="hidden" id="editId"/>
+    <div class="form-grid">
+      <div class="form-row">
+        <label>Project Name *</label>
+        <input id="fName" placeholder="e.g. E-commerce Website"/>
+      </div>
+      <div class="form-row">
+        <label>Client Name *</label>
+        <input id="fClient" placeholder="e.g. TechNova Solutions"/>
+      </div>
+    </div>
+    <div class="form-grid">
+      <div class="form-row">
+        <label>Status</label>
+        <select id="fStatus">
+          <option>Not Started</option><option>In Progress</option>
+          <option>Testing</option><option>On Hold</option><option>Completed</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label>Priority</label>
+        <select id="fPriority">
+          <option>High</option><option>Medium</option><option>Low</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-grid">
+      <div class="form-row">
+        <label>Progress (%)</label>
+        <input id="fProgress" type="number" min="0" max="100" placeholder="0"/>
+      </div>
+      <div class="form-row">
+        <label>Due Date</label>
+        <input id="fDue" type="date"/>
+      </div>
+    </div>
+    <div class="form-row">
+      <label>Budget (₹)</label>
+      <input id="fBudget" type="number" placeholder="e.g. 50000"/>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-secondary" onclick="closeModal('projectModal')">Cancel</button>
+      <button class="btn-primary" onclick="saveProject()">Save Project</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script src="config.js"></script><script src="data.js"></script><script src="utils.js"></script>
+<script>
+  initPage('Projects', 'Manage and track all your client projects');
+
+  function renderTable() {
+    const search = document.getElementById('searchInput').value.toLowerCase();
+    const sf = document.getElementById('statusFilter').value;
+    const pf = document.getElementById('priorityFilter').value;
+    let projects = DB.getProjects().filter(p => {
+      const matchSearch = p.name.toLowerCase().includes(search) || p.client.toLowerCase().includes(search);
+      const matchStatus = !sf || p.status === sf;
+      const matchPriority = !pf || p.priority === pf;
+      return matchSearch && matchStatus && matchPriority;
+    });
+
+    document.getElementById('projectsTbody').innerHTML = projects.length ? projects.map((p, i) => `
+      <tr>
+        <td style="color:var(--muted)">${i+1}</td>
+        <td class="name-col">${p.name}</td>
+        <td>${p.client}</td>
+        <td><span class="badge-status ${statusClass(p.status)}">${p.status}</span></td>
+        <td>
+          <div style="display:flex;align-items:center;gap:8px;min-width:100px">
+            <div class="prog-bar" style="flex:1"><div class="prog-fill" style="width:${p.progress}%"></div></div>
+            <span style="font-size:11px;color:var(--muted)">${p.progress}%</span>
+          </div>
+        </td>
+        <td style="font-size:12px">${formatDate(p.due)}</td>
+        <td style="font-family:'Syne',sans-serif;font-weight:600">${formatINR(p.budget)}</td>
+        <td><span class="priority ${priorityClass(p.priority)}">${p.priority}</span></td>
+        <td>
+          <div style="display:flex;gap:6px">
+            <button class="btn-secondary btn-sm" onclick="editProject(${p.id})">✏️</button>
+            <button class="btn-danger btn-sm" onclick="deleteProject(${p.id})">🗑️</button>
+          </div>
+        </td>
+      </tr>`).join('') : `<tr><td colspan="9"><div class="empty-state"><div class="emoji">📁</div><p>No projects found</p></div></td></tr>`;
+  }
+
+  function saveProject() {
+    const id = document.getElementById('editId').value;
+    const project = {
+      id: id ? parseInt(id) : genId(),
+      name: document.getElementById('fName').value.trim(),
+      client: document.getElementById('fClient').value.trim(),
+      status: document.getElementById('fStatus').value,
+      priority: document.getElementById('fPriority').value,
+      progress: parseInt(document.getElementById('fProgress').value) || 0,
+      due: document.getElementById('fDue').value,
+      budget: parseInt(document.getElementById('fBudget').value) || 0,
+    };
+    if (!project.name || !project.client) { showToast('Name and client are required', 'error'); return; }
+    let projects = DB.getProjects();
+    if (id) {
+      const idx = projects.findIndex(p => p.id === parseInt(id));
+      projects[idx] = project;
+      showToast('Project updated!');
+    } else {
+      projects.push(project);
+      DB.addActivity(`New project "${project.name}" added`, '🚀');
+      showToast('Project created!');
+    }
+    DB.saveProjects(projects);
+    closeModal('projectModal');
+    renderTable();
+  }
+
+  function editProject(id) {
+    const p = DB.getProjects().find(p => p.id === id);
+    if (!p) return;
+    document.getElementById('editId').value = p.id;
+    document.getElementById('modalTitle').textContent = 'Edit Project';
+    document.getElementById('fName').value = p.name;
+    document.getElementById('fClient').value = p.client;
+    document.getElementById('fStatus').value = p.status;
+    document.getElementById('fPriority').value = p.priority;
+    document.getElementById('fProgress').value = p.progress;
+    document.getElementById('fDue').value = p.due;
+    document.getElementById('fBudget').value = p.budget;
+    openModal('projectModal');
+  }
+
+  function deleteProject(id) {
+    confirmDelete('Delete this project?', () => {
+      const projects = DB.getProjects().filter(p => p.id !== id);
+      DB.saveProjects(projects);
+      renderTable();
+      showToast('Project deleted');
+    });
+  }
+
+  document.getElementById('projectModal').addEventListener('click', e => {
+    if (e.target === document.getElementById('projectModal')) closeModal('projectModal');
+  });
+  document.getElementById('projectModal').addEventListener('click', () => {
+    document.getElementById('editId').value = '';
+    document.getElementById('modalTitle').textContent = 'New Project';
+  });
+
+  // Clear form when opening for new
+  document.querySelector('[onclick="openModal(\'projectModal\')"]').addEventListener('click', () => {
+    ['fName','fClient','fProgress','fDue','fBudget'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('editId').value = '';
+    document.getElementById('fStatus').value = 'Not Started';
+    document.getElementById('fPriority').value = 'Medium';
+    document.getElementById('modalTitle').textContent = 'New Project';
+  });
+
+  renderTable();
+</script>
+</body>
+</html>

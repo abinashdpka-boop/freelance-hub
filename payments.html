@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Payments — Freelancer Hub</title>
+  <link rel="stylesheet" href="styles.css"/>
+  <style>
+    .pay-stats { display: grid; grid-template-columns: repeat(4,1fr); gap: 14px; margin-bottom: 24px; }
+    @media(max-width:700px){.pay-stats{grid-template-columns:repeat(2,1fr);}}
+  </style>
+</head>
+<body>
+<div class="app">
+  <div id="sidebar-container"></div>
+  <div class="main">
+    <div id="topbar-container"></div>
+    <div class="page">
+
+      <div class="page-header">
+        <div class="page-header-text">
+          <h1>Payments</h1>
+          <p>Track invoices and payment statuses</p>
+        </div>
+        <div class="page-header-actions">
+          <button class="btn-primary" onclick="openAddPayModal()">+ Add Invoice</button>
+        </div>
+      </div>
+
+      <div class="pay-stats" id="payStats"></div>
+
+      <div class="filter-bar">
+        <input type="text" id="paySearch" placeholder="🔍  Search payments..." oninput="renderPayments()"/>
+        <select id="payStatusFilter" onchange="renderPayments()">
+          <option value="">All Statuses</option>
+          <option>Paid</option><option>Pending</option><option>Overdue</option>
+        </select>
+      </div>
+
+      <div class="card">
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Invoice</th><th>Client</th><th>Project</th>
+                <th>Amount</th><th>Due Date</th><th>Status</th><th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="payTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- Modal -->
+<div class="modal-overlay" id="payModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('payModal')">✕</button>
+    <h3 id="pModalTitle">Add Invoice</h3>
+    <input type="hidden" id="pEditId"/>
+    <div class="form-grid">
+      <div class="form-row"><label>Invoice #</label><input id="pInvoice" placeholder="INV-007"/></div>
+      <div class="form-row">
+        <label>Client</label>
+        <select id="pClient"></select>
+      </div>
+    </div>
+    <div class="form-row"><label>Project</label><input id="pProject" placeholder="Project name"/></div>
+    <div class="form-grid">
+      <div class="form-row"><label>Amount (₹) *</label><input id="pAmount" type="number" placeholder="50000"/></div>
+      <div class="form-row"><label>Due Date</label><input id="pDue" type="date"/></div>
+    </div>
+    <div class="form-row">
+      <label>Status</label>
+      <select id="pStatus"><option>Pending</option><option>Paid</option><option>Overdue</option></select>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-secondary" onclick="closeModal('payModal')">Cancel</button>
+      <button class="btn-primary" onclick="savePayment()">Save</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script src="config.js"></script><script src="data.js"></script><script src="utils.js"></script>
+<script>
+  initPage('Payments', 'Track invoices and payment statuses');
+
+  function renderStats() {
+    const payments = DB.getPayments();
+    const total = payments.reduce((a,b) => a + b.amount, 0);
+    const paid = payments.filter(p => p.status === 'Paid').reduce((a,b) => a + b.amount, 0);
+    const pending = payments.filter(p => p.status === 'Pending').reduce((a,b) => a + b.amount, 0);
+    const overdue = payments.filter(p => p.status === 'Overdue').reduce((a,b) => a + b.amount, 0);
+    document.getElementById('payStats').innerHTML = [
+      { icon: '💳', label: 'Total Invoiced', val: formatINR(total), color: 'rgba(79,124,255,.15)' },
+      { icon: '✅', label: 'Total Received', val: formatINR(paid), color: 'rgba(34,201,132,.15)' },
+      { icon: '⏳', label: 'Pending', val: formatINR(pending), color: 'rgba(255,197,66,.15)' },
+      { icon: '🚨', label: 'Overdue', val: formatINR(overdue), color: 'rgba(255,79,106,.15)' },
+    ].map(s => `
+      <div class="stat-card">
+        <div class="stat-icon" style="background:${s.color}">${s.icon}</div>
+        <div class="stat-val" style="font-size:18px">${s.val}</div>
+        <div class="stat-label">${s.label}</div>
+      </div>`).join('');
+  }
+
+  function renderPayments() {
+    const search = document.getElementById('paySearch').value.toLowerCase();
+    const sf = document.getElementById('payStatusFilter').value;
+    const payments = DB.getPayments().filter(p =>
+      (!search || p.client.toLowerCase().includes(search) || p.project.toLowerCase().includes(search) || p.invoice.toLowerCase().includes(search))
+      && (!sf || p.status === sf)
+    );
+    document.getElementById('payTbody').innerHTML = payments.length ? payments.map(p => `
+      <tr>
+        <td style="font-family:'Syne',sans-serif;font-weight:600;color:var(--accent)">${p.invoice}</td>
+        <td class="name-col">${p.client}</td>
+        <td>${p.project}</td>
+        <td style="font-family:'Syne',sans-serif;font-weight:700">${formatINR(p.amount)}</td>
+        <td style="font-size:12px">${formatDate(p.due)}</td>
+        <td><span class="badge-status ${statusClass(p.status)}">${p.status}</span></td>
+        <td>
+          <div style="display:flex;gap:6px">
+            ${p.status !== 'Paid' ? `<button class="btn-secondary btn-sm" onclick="markPaid(${p.id})" style="color:var(--green)">✅ Mark Paid</button>` : ''}
+            <button class="btn-secondary btn-sm" onclick="editPayment(${p.id})">✏️</button>
+            <button class="btn-danger btn-sm" onclick="deletePayment(${p.id})">🗑️</button>
+          </div>
+        </td>
+      </tr>`).join('') : `<tr><td colspan="7"><div class="empty-state"><div class="emoji">💰</div><p>No payments found</p></div></td></tr>`;
+  }
+
+  function populateClientSelect() {
+    document.getElementById('pClient').innerHTML = DB.getClients().map(c => `<option>${c.name}</option>`).join('');
+  }
+
+  function openAddPayModal() {
+    populateClientSelect();
+    document.getElementById('pEditId').value = '';
+    document.getElementById('pModalTitle').textContent = 'Add Invoice';
+    ['pInvoice','pProject','pAmount','pDue'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('pStatus').value = 'Pending';
+    // Auto-generate invoice number
+    const payments = DB.getPayments();
+    const nextNum = String(payments.length + 1).padStart(3, '0');
+    document.getElementById('pInvoice').value = `INV-${nextNum}`;
+    openModal('payModal');
+  }
+
+  function editPayment(id) {
+    const p = DB.getPayments().find(p => p.id === id);
+    if (!p) return;
+    populateClientSelect();
+    document.getElementById('pEditId').value = p.id;
+    document.getElementById('pModalTitle').textContent = 'Edit Invoice';
+    document.getElementById('pInvoice').value = p.invoice;
+    document.getElementById('pClient').value = p.client;
+    document.getElementById('pProject').value = p.project;
+    document.getElementById('pAmount').value = p.amount;
+    document.getElementById('pDue').value = p.due;
+    document.getElementById('pStatus').value = p.status;
+    openModal('payModal');
+  }
+
+  function savePayment() {
+    const id = document.getElementById('pEditId').value;
+    const amount = parseFloat(document.getElementById('pAmount').value);
+    if (!amount) { showToast('Amount is required', 'error'); return; }
+    const payment = {
+      id: id ? parseInt(id) : genId(),
+      invoice: document.getElementById('pInvoice').value || `INV-${genId()}`,
+      client: document.getElementById('pClient').value,
+      project: document.getElementById('pProject').value,
+      amount, due: document.getElementById('pDue').value,
+      status: document.getElementById('pStatus').value,
+    };
+    let payments = DB.getPayments();
+    if (id) { const idx = payments.findIndex(p => p.id === parseInt(id)); payments[idx] = payment; showToast('Payment updated!'); }
+    else { payments.push(payment); DB.addActivity(`Invoice ${payment.invoice} created for ${payment.client}`, '📄'); showToast('Invoice added!'); }
+    DB.savePayments(payments);
+    closeModal('payModal');
+    renderStats(); renderPayments();
+  }
+
+  function markPaid(id) {
+    const payments = DB.getPayments();
+    const idx = payments.findIndex(p => p.id === id);
+    if (idx === -1) return;
+    payments[idx].status = 'Paid';
+    DB.savePayments(payments);
+    DB.addActivity(`Payment of ${formatINR(payments[idx].amount)} received from ${payments[idx].client}`, '💰');
+    showToast('Payment marked as paid! 🎉');
+    renderStats(); renderPayments();
+  }
+
+  function deletePayment(id) {
+    confirmDelete('Delete this invoice?', () => {
+      DB.savePayments(DB.getPayments().filter(p => p.id !== id));
+      renderStats(); renderPayments(); showToast('Invoice deleted');
+    });
+  }
+
+  renderStats(); renderPayments();
+</script>
+</body>
+</html>

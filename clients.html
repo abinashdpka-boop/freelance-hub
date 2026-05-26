@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Clients — Freelancer Hub</title>
+  <link rel="stylesheet" href="styles.css"/>
+  <style>
+    .clients-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px,1fr)); gap: 16px; }
+    .client-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; padding: 20px;
+      transition: border-color .2s, transform .15s; cursor: default;
+    }
+    .client-card:hover { border-color: var(--border2); transform: translateY(-2px); }
+    .client-card-header { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .client-big-avatar { width: 46px; height: 46px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 800; flex-shrink: 0; }
+    .client-card-name { font-family: 'Syne',sans-serif; font-size: 15px; font-weight: 700; }
+    .client-card-contact { font-size: 12px; color: var(--muted); }
+    .client-card-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+    .cstat { background: var(--surface2); border-radius: 9px; padding: 10px; }
+    .cstat-val { font-family: 'Syne',sans-serif; font-size: 16px; font-weight: 700; }
+    .cstat-label { font-size: 11px; color: var(--muted); }
+    .client-card-footer { display: flex; align-items: center; justify-content: space-between; }
+    .client-meta { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 2px; }
+    .client-actions { display: flex; gap: 6px; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <div id="sidebar-container"></div>
+  <div class="main">
+    <div id="topbar-container"></div>
+    <div class="page">
+
+      <div class="page-header">
+        <div class="page-header-text">
+          <h1>Clients</h1>
+          <p>Manage your client relationships</p>
+        </div>
+        <div class="page-header-actions">
+          <button class="btn-primary" onclick="openAddModal()">+ Add Client</button>
+        </div>
+      </div>
+
+      <div class="filter-bar" style="margin-bottom:20px">
+        <input type="text" id="searchInput" placeholder="🔍  Search clients..." oninput="renderClients()"/>
+        <select id="statusFilter" onchange="renderClients()">
+          <option value="">All Status</option>
+          <option>Active</option><option>New</option>
+        </select>
+      </div>
+
+      <div class="clients-grid" id="clientsGrid"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal -->
+<div class="modal-overlay" id="clientModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('clientModal')">✕</button>
+    <h3 id="cModalTitle">Add Client</h3>
+    <input type="hidden" id="cEditId"/>
+    <div class="form-row"><label>Company / Client Name *</label><input id="cName" placeholder="e.g. TechNova Solutions"/></div>
+    <div class="form-grid">
+      <div class="form-row"><label>Contact Person</label><input id="cContact" placeholder="e.g. Rahul Mehta"/></div>
+      <div class="form-row"><label>City</label><input id="cCity" placeholder="e.g. Mumbai"/></div>
+    </div>
+    <div class="form-grid">
+      <div class="form-row"><label>Email</label><input id="cEmail" type="email" placeholder="email@company.com"/></div>
+      <div class="form-row"><label>Phone</label><input id="cPhone" placeholder="+91 98765 43210"/></div>
+    </div>
+    <div class="form-row">
+      <label>Status</label>
+      <select id="cStatus"><option>Active</option><option>New</option></select>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-secondary" onclick="closeModal('clientModal')">Cancel</button>
+      <button class="btn-primary" onclick="saveClient()">Save Client</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script src="config.js"></script><script src="data.js"></script><script src="utils.js"></script>
+<script>
+  initPage('Clients', 'Manage your client relationships');
+
+  function renderClients() {
+    const search = document.getElementById('searchInput').value.toLowerCase();
+    const sf = document.getElementById('statusFilter').value;
+    const clients = DB.getClients().filter(c => {
+      return (!search || c.name.toLowerCase().includes(search) || c.contact.toLowerCase().includes(search))
+        && (!sf || c.status === sf);
+    });
+
+    if (!clients.length) {
+      document.getElementById('clientsGrid').innerHTML = `<div class="empty-state" style="grid-column:1/-1"><div class="emoji">👥</div><p>No clients found</p></div>`;
+      return;
+    }
+
+    document.getElementById('clientsGrid').innerHTML = clients.map(c => {
+      const col = avatarColor(c.name);
+      const projects = DB.getProjects().filter(p => p.client === c.name);
+      return `
+      <div class="client-card">
+        <div class="client-card-header">
+          <div class="client-big-avatar" style="background:${col}22;color:${col}">${c.name[0]}</div>
+          <div>
+            <div class="client-card-name">${c.name}</div>
+            <div class="client-card-contact">${c.contact} · ${c.city}</div>
+          </div>
+          <span class="badge-status ${statusClass(c.status)}" style="margin-left:auto">${c.status}</span>
+        </div>
+        <div class="client-card-stats">
+          <div class="cstat">
+            <div class="cstat-val">${projects.length}</div>
+            <div class="cstat-label">Projects</div>
+          </div>
+          <div class="cstat">
+            <div class="cstat-val" style="font-size:13px">${formatINR(c.totalPaid)}</div>
+            <div class="cstat-label">Total Paid</div>
+          </div>
+        </div>
+        <div class="client-card-footer">
+          <div class="client-meta">
+            <span>📧 ${c.email}</span>
+            <span>📞 ${c.phone}</span>
+          </div>
+          <div class="client-actions">
+            <button class="btn-secondary btn-sm" onclick="editClient(${c.id})">✏️ Edit</button>
+            <button class="btn-danger btn-sm" onclick="deleteClient(${c.id})">🗑️</button>
+          </div>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function openAddModal() {
+    document.getElementById('cEditId').value = '';
+    document.getElementById('cModalTitle').textContent = 'Add Client';
+    ['cName','cContact','cCity','cEmail','cPhone'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('cStatus').value = 'Active';
+    openModal('clientModal');
+  }
+
+  function editClient(id) {
+    const c = DB.getClients().find(c => c.id === id);
+    if (!c) return;
+    document.getElementById('cEditId').value = c.id;
+    document.getElementById('cModalTitle').textContent = 'Edit Client';
+    document.getElementById('cName').value = c.name;
+    document.getElementById('cContact').value = c.contact;
+    document.getElementById('cCity').value = c.city;
+    document.getElementById('cEmail').value = c.email;
+    document.getElementById('cPhone').value = c.phone;
+    document.getElementById('cStatus').value = c.status;
+    openModal('clientModal');
+  }
+
+  function saveClient() {
+    const id = document.getElementById('cEditId').value;
+    const name = document.getElementById('cName').value.trim();
+    if (!name) { showToast('Client name is required', 'error'); return; }
+    const client = {
+      id: id ? parseInt(id) : genId(),
+      name, contact: document.getElementById('cContact').value.trim(),
+      city: document.getElementById('cCity').value.trim(),
+      email: document.getElementById('cEmail').value.trim(),
+      phone: document.getElementById('cPhone').value.trim(),
+      status: document.getElementById('cStatus').value,
+      projects: 0, totalPaid: 0,
+    };
+    let clients = DB.getClients();
+    if (id) {
+      const idx = clients.findIndex(c => c.id === parseInt(id));
+      client.projects = clients[idx].projects;
+      client.totalPaid = clients[idx].totalPaid;
+      clients[idx] = client;
+      showToast('Client updated!');
+    } else {
+      clients.push(client);
+      DB.addActivity(`New client "${name}" added`, '👥');
+      showToast('Client added!');
+    }
+    DB.saveClients(clients);
+    closeModal('clientModal');
+    renderClients();
+  }
+
+  function deleteClient(id) {
+    confirmDelete('Delete this client?', () => {
+      DB.saveClients(DB.getClients().filter(c => c.id !== id));
+      renderClients(); showToast('Client deleted');
+    });
+  }
+
+  renderClients();
+</script>
+</body>
+</html>
